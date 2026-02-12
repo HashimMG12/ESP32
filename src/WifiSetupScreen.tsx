@@ -286,10 +286,10 @@ const WifiSetupScreen: React.FC<WifiSetupScreenProps> = ({onSetupComplete}) => {
         </View>
       )}
 
-      {/* Skip Button */}
-      {/* <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
-        <Text style={styles.skipText}>Skip for now</Text>
-      </TouchableOpacity> */}
+      {/* Go to Control Panel Button */}
+      <TouchableOpacity style={styles.controlPanelButton} onPress={onSetupComplete}>
+        <Text style={styles.controlPanelButtonText}>Go to Control Panel</Text>
+      </TouchableOpacity>
 
       {/* Instructions */}
       <View style={styles.instructionsContainer}>
@@ -439,6 +439,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#666',
     textDecorationLine: 'underline',
+  },
+  controlPanelButton: {
+    backgroundColor: '#9b59b6',
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  controlPanelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
   },
   instructionsContainer: {
     marginTop: 24,

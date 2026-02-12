@@ -1,51 +1,86 @@
 import React, {useState, useEffect} from 'react';
-import {View, Text, StyleSheet, TouchableOpacity} from 'react-native';
 import {
-  connectMqtt,
-  disconnectMqtt,
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+} from 'react-native';
+import {
+  setEsp32IpAddress,
   sendOn,
   sendOff,
-  onLedStateChange,
-  onConnectionChange,
-  onDeviceStatus,
-} from './MqttService';
+  checkConnection,
+  getStatus,
+} from './HttpService';
 
 const MainScreen: React.FC = () => {
   const [isOn, setIsOn] = useState(false);
-  const [mqttConnected, setMqttConnected] = useState(false);
-  const [deviceOnline, setDeviceOnline] = useState(false);
+  const [isConnected, setIsConnected] = useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
 
+  // Auto-connect to ESP32 hotspot on mount
   useEffect(() => {
-    // Set up listeners
-    onLedStateChange(state => {
-      console.log('LED State:', state);
-      setIsOn(state);
-    });
-
-    onConnectionChange(connected => {
-      console.log('MQTT Connected:', connected);
-      setMqttConnected(connected);
-    });
-
-    onDeviceStatus(online => {
-      console.log('Device Online:', online);
-      setDeviceOnline(online);
-    });
-
-    // Connect to MQTT
-    connectMqtt();
-
-    // Cleanup on unmount
+    // Set hotspot IP (192.168.4.1)
+    setEsp32IpAddress('192.168.4.1');
+    
+    // Try to connect
+    checkConnectionStatus();
+    
+    // Check connection status periodically
+    const interval = setInterval(async () => {
+      await checkConnectionStatus();
+    }, 5000);
+    
     return () => {
-      disconnectMqtt();
+      clearInterval(interval);
     };
   }, []);
 
-  const handlePress = () => {
-    if (isOn) {
-      sendOff();
+  const checkConnectionStatus = async () => {
+    const connected = await checkConnection();
+    setIsConnected(connected);
+    
+    if (connected) {
+      const status = await getStatus();
+      if (status) {
+        setIsOn(status.toUpperCase().includes('ON'));
+      }
+    }
+  };
+
+  const handleConnect = async () => {
+    setIsConnecting(true);
+    await checkConnectionStatus();
+    setIsConnecting(false);
+
+    if (isConnected) {
+      Alert.alert('Success', 'Connected to ESP32!');
     } else {
-      sendOn();
+      Alert.alert(
+        'Not Connected',
+        'Cannot connect to ESP32 hotspot.\n\nPlease:\n1. Go to WiFi settings\n2. Connect to ESP32 hotspot\n3. Come back and try again'
+      );
+    }
+  };
+
+  const handlePress = async () => {
+    if (!isConnected) {
+      Alert.alert('Error', 'Not connected to ESP32');
+      return;
+    }
+
+    let success: boolean;
+    if (isOn) {
+      success = await sendOff();
+      if (success) setIsOn(false);
+    } else {
+      success = await sendOn();
+      if (success) setIsOn(true);
+    }
+
+    if (!success) {
+      Alert.alert('Error', 'Failed to send command');
     }
   };
 
@@ -57,35 +92,55 @@ const MainScreen: React.FC = () => {
           <View
             style={[
               styles.statusDot,
-              {backgroundColor: mqttConnected ? '#4CAF50' : '#f44336'},
+              {backgroundColor: isConnected ? '#4CAF50' : '#f44336'},
             ]}
           />
           <Text style={styles.statusText}>
-            MQTT: {mqttConnected ? 'Connected' : 'Disconnected'}
-          </Text>
-        </View>
-        <View style={styles.statusItem}>
-          <View
-            style={[
-              styles.statusDot,
-              {backgroundColor: deviceOnline ? '#4CAF50' : '#f44336'},
-            ]}
-          />
-          <Text style={styles.statusText}>
-            ESP32: {deviceOnline ? 'Online' : 'Offline'}
+            ESP32: {isConnected ? 'Connected' : 'Disconnected'}
           </Text>
         </View>
       </View>
+
+      {/* Connection Info */}
+      {!isConnected && (
+        <View style={styles.infoBox}>
+          <Text style={styles.infoTitle}>Connect to ESP32 Hotspot</Text>
+          <Text style={styles.infoText}>
+            1. Go to WiFi settings{'\n'}
+            2. Connect to ESP32 hotspot{'\n'}
+            3. Come back and tap Connect
+          </Text>
+          <TouchableOpacity
+            style={[styles.connectButton, isConnecting && styles.buttonDisabled]}
+            onPress={handleConnect}
+            disabled={isConnecting}>
+            <Text style={styles.connectButtonText}>
+              {isConnecting ? 'Connecting...' : 'Connect'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Connected Info */}
+      {isConnected && (
+        <Text style={styles.connectedIp}>
+          Connected to ESP32 Hotspot (192.168.4.1)
+        </Text>
+      )}
 
       {/* Title */}
       <Text style={styles.title}>Control Panel</Text>
 
       {/* ON/OFF Button */}
       <TouchableOpacity
-        style={[styles.button, isOn ? styles.buttonOn : styles.buttonOff]}
+        style={[
+          styles.button,
+          isOn ? styles.buttonOn : styles.buttonOff,
+          !isConnected && styles.buttonDisabled,
+        ]}
         onPress={handlePress}
         activeOpacity={0.8}
-        disabled={!mqttConnected}>
+        disabled={!isConnected}>
         <Text style={styles.buttonText}>{isOn ? 'ON' : 'OFF'}</Text>
       </TouchableOpacity>
 
@@ -95,9 +150,9 @@ const MainScreen: React.FC = () => {
       </Text>
 
       {/* Connection Warning */}
-      {!mqttConnected && (
+      {!isConnected && (
         <Text style={styles.warningText}>
-          Connecting to MQTT server...
+          Connect to ESP32 hotspot first
         </Text>
       )}
     </View>
@@ -110,6 +165,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: '#1a1a2e',
+    paddingHorizontal: 24,
   },
   statusBar: {
     position: 'absolute',
@@ -117,7 +173,7 @@ const styles = StyleSheet.create({
     left: 20,
     right: 20,
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    justifyContent: 'center',
   },
   statusItem: {
     flexDirection: 'row',
@@ -130,8 +186,46 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   statusText: {
-    fontSize: 12,
+    fontSize: 14,
     color: '#a0a0a0',
+  },
+  infoBox: {
+    position: 'absolute',
+    top: 100,
+    left: 24,
+    right: 24,
+    backgroundColor: '#2d2d44',
+    borderRadius: 12,
+    padding: 16,
+  },
+  infoTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+    marginBottom: 8,
+  },
+  infoText: {
+    fontSize: 14,
+    color: '#a0a0a0',
+    lineHeight: 22,
+    marginBottom: 16,
+  },
+  connectButton: {
+    backgroundColor: '#3498db',
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  connectButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  connectedIp: {
+    position: 'absolute',
+    top: 100,
+    fontSize: 14,
+    color: '#4CAF50',
   },
   title: {
     fontSize: 28,
@@ -156,6 +250,9 @@ const styles = StyleSheet.create({
   },
   buttonOff: {
     backgroundColor: '#f44336',
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
   buttonText: {
     fontSize: 32,

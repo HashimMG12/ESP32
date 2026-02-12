@@ -3,8 +3,8 @@ import mqtt, {MqttClient} from 'mqtt';
 
 const MQTT_CONFIG = {
   // Using websocket URL - adjust port if broker uses different ws port
-  url: 'ws://182.191.116.32:1994/mqtt',
-  deviceId: 'esp32-D48C49E304CE',
+  url: 'ws://182.191.116.32:1994',
+  deviceId: 'esp32-CC04E3498CD4',
 };
 
 // ============ TOPICS ============

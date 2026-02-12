@@ -1,6 +1,6 @@
 /**
  * ESP32 React Native App
- * Screens: Splash -> WiFi Setup -> Main Control
+ * Flow: Splash -> Control Panel (Direct control via ESP32 Hotspot)
  */
 
 import React, {useState} from 'react';
@@ -8,19 +8,14 @@ import {StatusBar} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import SplashScreen from './src/SplashScreen';
-import WifiSetupScreen from './src/WifiSetupScreen';
 import MainScreen from './src/MainScreen';
 
-type Screen = 'splash' | 'wifiSetup' | 'main';
+type Screen = 'splash' | 'main';
 
 function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('splash');
 
   const handleSplashFinish = () => {
-    setCurrentScreen('wifiSetup');
-  };
-
-  const handleWifiSetupComplete = () => {
     setCurrentScreen('main');
   };
 
@@ -28,8 +23,6 @@ function App() {
     switch (currentScreen) {
       case 'splash':
         return <SplashScreen onFinish={handleSplashFinish} />;
-      case 'wifiSetup':
-        return <WifiSetupScreen onSetupComplete={handleWifiSetupComplete} />;
       case 'main':
         return <MainScreen />;
     }

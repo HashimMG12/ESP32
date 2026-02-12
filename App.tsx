@@ -1,45 +1,46 @@
 /**
- * Sample React Native App
- * https://github.com/facebook/react-native
- *
- * @format
+ * ESP32 React Native App
+ * Screens: Splash -> WiFi Setup -> Main Control
  */
 
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
-import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import React, {useState} from 'react';
+import {StatusBar} from 'react-native';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
+
+import SplashScreen from './src/SplashScreen';
+import WifiSetupScreen from './src/WifiSetupScreen';
+import MainScreen from './src/MainScreen';
+
+type Screen = 'splash' | 'wifiSetup' | 'main';
 
 function App() {
-  const isDarkMode = useColorScheme() === 'dark';
+  const [currentScreen, setCurrentScreen] = useState<Screen>('splash');
+
+  const handleSplashFinish = () => {
+    setCurrentScreen('wifiSetup');
+  };
+
+  const handleWifiSetupComplete = () => {
+    setCurrentScreen('main');
+  };
+
+  const renderScreen = () => {
+    switch (currentScreen) {
+      case 'splash':
+        return <SplashScreen onFinish={handleSplashFinish} />;
+      case 'wifiSetup':
+        return <WifiSetupScreen onSetupComplete={handleWifiSetupComplete} />;
+      case 'main':
+        return <MainScreen />;
+    }
+  };
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
+      <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
+      {renderScreen()}
     </SafeAreaProvider>
   );
 }
-
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
-  return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
 
 export default App;

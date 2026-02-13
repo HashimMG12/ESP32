@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {rw, rh} from '../utils/responsive';
-import {setEsp32IpAddress} from '../HttpService';
+import {setEsp32IpAddress, checkConnection} from '../HttpService';
 import {
   discoverEsp32Devices,
+  getSelectedDevice,
   setSelectedDevice,
   Esp32Device,
 } from '../services/DeviceDiscoveryService';
@@ -23,27 +24,68 @@ interface ConnectionScreenProps {
 
 const ConnectionScreen: React.FC<ConnectionScreenProps> = ({onConnected}) => {
   const [isScanning, setIsScanning] = useState(false);
+  const [isCheckingSaved, setIsCheckingSaved] = useState(true);
   const [devices, setDevices] = useState<Esp32Device[]>([]);
   const [selectedDevice, setSelectedDeviceState] = useState<Esp32Device | null>(null);
-  const [statusMessage, setStatusMessage] = useState('Ready to scan for ESP32 devices');
+  const [statusMessage, setStatusMessage] = useState('Checking saved device...');
 
   useEffect(() => {
-    // Auto-scan on mount
-    scanForDevices();
+    // Tier 1: Check saved device first (instant connection)
+    checkSavedDevice();
   }, []);
 
   useEffect(() => {
     // Auto-advance when device is selected
-    if (selectedDevice) {
+    if (selectedDevice && !isCheckingSaved) {
       const timer = setTimeout(() => {
         handleDeviceSelected(selectedDevice);
       }, 1500); // Show success message for 1.5 seconds
       return () => clearTimeout(timer);
     }
-  }, [selectedDevice]);
+  }, [selectedDevice, isCheckingSaved]);
+
+  const checkSavedDevice = async () => {
+    setIsCheckingSaved(true);
+    setStatusMessage('Checking saved device...');
+
+    try {
+      const savedDevice = await getSelectedDevice();
+      
+      if (savedDevice) {
+        // Set IP address first
+        await setEsp32IpAddress(savedDevice.ip);
+        
+        // Verify device is still reachable
+        const isReachable = await checkConnection();
+        
+        if (isReachable) {
+          // Device is reachable - connect immediately!
+          setStatusMessage('Connected to saved device!');
+          setIsCheckingSaved(false);
+          setSelectedDeviceState(savedDevice);
+          // Auto-advance after short delay
+          setTimeout(() => {
+            handleDeviceSelected(savedDevice);
+          }, 1000);
+        } else {
+          // Saved device not reachable - show scan option
+          setStatusMessage('Saved device not reachable.\n\nTap "Scan" to find devices.');
+          setIsCheckingSaved(false);
+        }
+      } else {
+        // No saved device - show scan option
+        setStatusMessage('No saved device found.\n\nTap "Scan" to find ESP32 devices.');
+        setIsCheckingSaved(false);
+      }
+    } catch (error) {
+      setStatusMessage('Error checking saved device.\n\nTap "Scan" to find devices.');
+      setIsCheckingSaved(false);
+    }
+  };
 
   const scanForDevices = async () => {
     setIsScanning(true);
+    setIsCheckingSaved(false);
     setStatusMessage('Scanning network for ESP32 devices...');
     setDevices([]);
     setSelectedDeviceState(null);
@@ -115,7 +157,7 @@ const ConnectionScreen: React.FC<ConnectionScreenProps> = ({onConnected}) => {
               styles.statusCircle,
               selectedDevice && styles.statusCircleConnected,
             ]}>
-            {isScanning ? (
+            {isCheckingSaved || isScanning ? (
               <ActivityIndicator size="large" color="#3498db" />
             ) : selectedDevice ? (
               <Text style={styles.checkmark}>✓</Text>
@@ -129,8 +171,8 @@ const ConnectionScreen: React.FC<ConnectionScreenProps> = ({onConnected}) => {
           {/* Status Text */}
           <Text style={styles.statusText}>{statusMessage}</Text>
 
-          {/* Scan Button */}
-          {!isScanning && (
+          {/* Scan Button - Only show if not checking saved device and not scanning */}
+          {!isCheckingSaved && !isScanning && (
             <TouchableOpacity
               style={styles.scanButton}
               onPress={scanForDevices}

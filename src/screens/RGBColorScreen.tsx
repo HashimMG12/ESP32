@@ -1,13 +1,24 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState, useEffect, useRef} from 'react';
 import {View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import ColorPicker from 'react-native-wheel-color-picker';
 import {rw, rh} from '../utils/responsive';
-import {sendOn, sendOff, checkConnection, getStatus} from '../HttpService';
+import {
+  sendOn,
+  sendOff,
+  checkConnection,
+  getStatus,
+  sendColorByHex,
+} from '../HttpService';
 
 const RGBColorScreen: React.FC = () => {
   const [selectedColor, setSelectedColor] = useState('#3498db'); // Blue as default
   const [isOn, setIsOn] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
+  const [isCheckingConnection, setIsCheckingConnection] = useState(true);
+  const colorPickerRef = useRef<any>(null);
+  const isInitialMount = useRef(true);
+  const lastAlertTime = useRef<number>(0);
 
   useEffect(() => {
     checkConnectionStatus();
@@ -19,6 +30,7 @@ const RGBColorScreen: React.FC = () => {
   }, []);
 
   const checkConnectionStatus = async () => {
+    setIsCheckingConnection(true);
     const connected = await checkConnection();
     setIsConnected(connected);
     
@@ -28,12 +40,16 @@ const RGBColorScreen: React.FC = () => {
         setIsOn(status.toUpperCase().includes('ON'));
       }
     }
+    setIsCheckingConnection(false);
+    // Mark initial mount as complete after first connection check
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+    }
   };
 
   const handlePress = async () => {
-    if (!isConnected) {
-      Alert.alert('Error', 'Not connected to ESP32');
-      return;
+    if (isCheckingConnection || !isConnected) {
+      return; // Silently return if not connected
     }
 
     let success: boolean;
@@ -59,8 +75,59 @@ const RGBColorScreen: React.FC = () => {
     {name: 'Purple', hex: '#9B59B6'},
   ];
 
-  const handleColorSelect = (hex: string) => {
+  const handleColorSelect = async (hex: string) => {
+    if (isCheckingConnection || !isConnected) {
+      return; // Silently return if not connected
+    }
+
     setSelectedColor(hex);
+    
+    // Send color command to ESP32
+    // Note: /setcolor already turns on the LED if RGB > 0, so we don't call /on
+    // Calling /on after /setcolor would reset the color to white!
+    const success = await sendColorByHex(hex);
+    if (success) {
+      // LED is already on if color has any RGB value > 0
+      setIsOn(true);
+    } else {
+      Alert.alert('Error', 'Failed to send color command');
+    }
+  };
+
+  // Handle color change from wheel picker (while dragging)
+  const onColorChange = (color: string) => {
+    setSelectedColor(color);
+  };
+
+  // Handle color change complete (when user releases)
+  const onColorChangeComplete = async (color: string) => {
+    // Prevent alerts during initial mount or connection check
+    if (isInitialMount.current || isCheckingConnection) {
+      return; // Don't show error during initial mount or while checking connection
+    }
+    if (!isConnected) {
+      // Prevent duplicate alerts within 1 second
+      const now = Date.now();
+      if (now - lastAlertTime.current < 1000) {
+        return; // Don't show duplicate alert
+      }
+      lastAlertTime.current = now;
+      Alert.alert('Error', 'Not connected to ESP32');
+      return;
+    }
+
+    setSelectedColor(color);
+    
+    // Send RGB color command to ESP32 using /setcolor endpoint
+    // Note: /setcolor already turns on the LED if RGB > 0, so we don't call /on
+    // Calling /on after /setcolor would reset the color to white!
+    const success = await sendColorByHex(color);
+    if (success) {
+      // LED is already on if color has any RGB value > 0
+      setIsOn(true);
+    } else {
+      Alert.alert('Error', 'Failed to send color command');
+    }
   };
 
   return (
@@ -68,6 +135,28 @@ const RGBColorScreen: React.FC = () => {
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}>
+        {/* COLOR PICKER WHEEL Section */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>COLOR PICKER</Text>
+          </View>
+          <View style={styles.colorPickerContainer}>
+            <ColorPicker
+              ref={colorPickerRef}
+              color={selectedColor}
+              onColorChange={onColorChange}
+              onColorChangeComplete={onColorChangeComplete}
+              thumbSize={rw(40)}
+              sliderSize={rw(40)}
+              noSnap={true}
+              row={false}
+              swatchesLast={false}
+              swatches={false}
+              discrete={false}
+            />
+          </View>
+        </View>
+
         {/* SOLID COLORS Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -140,6 +229,19 @@ const RGBColorScreen: React.FC = () => {
         <Text style={styles.statusLabel}>
           Status: {isOn ? 'Active' : 'Inactive'}
         </Text>
+
+        {/* Revert Button */}
+        {/* <TouchableOpacity
+          style={styles.revertButton}
+          onPress={() => {
+            if (colorPickerRef.current) {
+              colorPickerRef.current.revert();
+            }
+            setSelectedColor('#3498db');
+          }}
+          activeOpacity={0.8}>
+          <Text style={styles.revertButtonText}>Reset to Default</Text>
+        </TouchableOpacity> */}
       </ScrollView>
     </SafeAreaView>
   );
@@ -274,6 +376,27 @@ const styles = StyleSheet.create({
     fontSize: rh(18),
     color: '#a0a0a0',
     textAlign: 'center',
+  },
+  colorPickerContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: rh(20),
+    backgroundColor: '#2d2d44',
+    borderRadius: rw(12),
+    minHeight: rh(300),
+  },
+  revertButton: {
+    marginTop: rh(24),
+    paddingVertical: rh(12),
+    paddingHorizontal: rw(24),
+    backgroundColor: '#3498db',
+    borderRadius: rw(8),
+    alignSelf: 'center',
+  },
+  revertButtonText: {
+    fontSize: rh(16),
+    fontWeight: '600',
+    color: '#ffffff',
   },
 });
 

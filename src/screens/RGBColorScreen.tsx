@@ -1,0 +1,280 @@
+import React, {useState, useEffect} from 'react';
+import {View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {rw, rh} from '../utils/responsive';
+import {sendOn, sendOff, checkConnection, getStatus} from '../HttpService';
+
+const RGBColorScreen: React.FC = () => {
+  const [selectedColor, setSelectedColor] = useState('#3498db'); // Blue as default
+  const [isOn, setIsOn] = useState(false);
+  const [isConnected, setIsConnected] = useState(false);
+
+  useEffect(() => {
+    checkConnectionStatus();
+    // Check connection status periodically
+    const interval = setInterval(async () => {
+      await checkConnectionStatus();
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const checkConnectionStatus = async () => {
+    const connected = await checkConnection();
+    setIsConnected(connected);
+    
+    if (connected) {
+      const status = await getStatus();
+      if (status) {
+        setIsOn(status.toUpperCase().includes('ON'));
+      }
+    }
+  };
+
+  const handlePress = async () => {
+    if (!isConnected) {
+      Alert.alert('Error', 'Not connected to ESP32');
+      return;
+    }
+
+    let success: boolean;
+    if (isOn) {
+      success = await sendOff();
+      if (success) setIsOn(false);
+    } else {
+      success = await sendOn();
+      if (success) setIsOn(true);
+    }
+
+    if (!success) {
+      Alert.alert('Error', 'Failed to send command');
+    }
+  };
+
+  const solidColors = [
+    {name: 'Red', hex: '#FF0000'},
+    {name: 'Orange', hex: '#FF8C00'},
+    {name: 'Yellow', hex: '#FFD700'},
+    {name: 'Green', hex: '#00FF00'},
+    {name: 'Blue', hex: '#3498db'},
+    {name: 'Purple', hex: '#9B59B6'},
+  ];
+
+  const handleColorSelect = (hex: string) => {
+    setSelectedColor(hex);
+  };
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}>
+        {/* SOLID COLORS Section */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>SOLID COLORS</Text>
+            <TouchableOpacity>
+              <Text style={styles.viewAllText}>View All</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.colorSwatches}>
+            {solidColors.map((color, index) => (
+              <TouchableOpacity
+                key={index}
+                style={[
+                  styles.colorSwatch,
+                  {
+                    backgroundColor: color.hex,
+                    borderWidth: selectedColor === color.hex ? rw(3) : 0,
+                    borderColor: '#ffffff',
+                  },
+                ]}
+                onPress={() => handleColorSelect(color.hex)}
+                activeOpacity={0.8}>
+                {selectedColor === color.hex && (
+                  <Text style={styles.checkmark}>✓</Text>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Selected Color Display */}
+        <View style={styles.selectedColorContainer}>
+          <View
+            style={[
+              styles.selectedColorPreview,
+              {backgroundColor: selectedColor},
+            ]}
+          />
+          <Text style={styles.selectedColorText}>{selectedColor}</Text>
+        </View>
+
+        {/* Connection Status */}
+        <View style={styles.statusContainer}>
+          <View
+            style={[
+              styles.statusDot,
+              {backgroundColor: isConnected ? '#4CAF50' : '#f44336'},
+            ]}
+          />
+          <Text style={styles.statusText}>
+            {isConnected ? 'Connected' : 'Disconnected'}
+          </Text>
+        </View>
+
+        {/* ON/OFF Button */}
+        <TouchableOpacity
+          style={[
+            styles.button,
+            isOn ? styles.buttonOn : styles.buttonOff,
+            !isConnected && styles.buttonDisabled,
+          ]}
+          onPress={handlePress}
+          activeOpacity={0.8}
+          disabled={!isConnected}>
+          <Text style={styles.buttonText}>{isOn ? 'ON' : 'OFF'}</Text>
+        </TouchableOpacity>
+
+        {/* Status Text */}
+        <Text style={styles.statusLabel}>
+          Status: {isOn ? 'Active' : 'Inactive'}
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1a1a2e',
+  },
+  container: {
+    flex: 1,
+  },
+  contentContainer: {
+    paddingHorizontal: rw(24),
+    paddingTop: rh(20),
+    paddingBottom: rh(40),
+  },
+  section: {
+    marginBottom: rh(32),
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: rh(16),
+  },
+  sectionTitle: {
+    fontSize: rh(14),
+    fontWeight: '600',
+    color: '#a0a0a0',
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  viewAllText: {
+    fontSize: rh(14),
+    fontWeight: '600',
+    color: '#3498db',
+  },
+  colorSwatches: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  colorSwatch: {
+    width: rw(50),
+    height: rh(50),
+    borderRadius: rw(25),
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 2},
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+  },
+  checkmark: {
+    fontSize: rh(24),
+    fontWeight: 'bold',
+    color: '#ffffff',
+  },
+  selectedColorContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: rh(20),
+    paddingVertical: rh(16),
+    paddingHorizontal: rw(20),
+    backgroundColor: '#2d2d44',
+    borderRadius: rw(12),
+  },
+  selectedColorPreview: {
+    width: rw(40),
+    height: rh(40),
+    borderRadius: rw(20),
+    marginRight: rw(16),
+    borderWidth: rw(2),
+    borderColor: '#ffffff',
+  },
+  selectedColorText: {
+    fontSize: rh(18),
+    fontWeight: '600',
+    color: '#ffffff',
+  },
+  statusContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: rh(32),
+    marginBottom: rh(24),
+  },
+  statusDot: {
+    width: rw(12),
+    height: rh(12),
+    borderRadius: rw(6),
+    marginRight: rw(8),
+  },
+  statusText: {
+    fontSize: rh(16),
+    color: '#ffffff',
+    fontWeight: '600',
+  },
+  button: {
+    width: rw(200),
+    height: rh(200),
+    borderRadius: rw(100),
+    justifyContent: 'center',
+    alignItems: 'center',
+    alignSelf: 'center',
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    marginBottom: rh(16),
+  },
+  buttonOn: {
+    backgroundColor: '#4CAF50',
+  },
+  buttonOff: {
+    backgroundColor: '#f44336',
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
+  buttonText: {
+    fontSize: rh(48),
+    fontWeight: 'bold',
+    color: '#ffffff',
+  },
+  statusLabel: {
+    fontSize: rh(18),
+    color: '#a0a0a0',
+    textAlign: 'center',
+  },
+});
+
+export default RGBColorScreen;

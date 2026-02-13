@@ -1,37 +1,44 @@
 /**
  * ESP32 React Native App
- * Flow: Splash -> Control Panel (Direct control via ESP32 Hotspot)
+ * Flow: Splash -> Connection Check -> Home Screen
  */
 
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {StatusBar} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-
 import SplashScreen from './src/SplashScreen';
-import MainScreen from './src/MainScreen';
+import ConnectionScreen from './src/screens/ConnectionScreen';
+import HomeScreen from './src/screens/HomeScreen';
+import {initializeEsp32Ip} from './src/HttpService';
 
-type Screen = 'splash' | 'main';
+type Screen = 'splash' | 'connection' | 'home';
 
 function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('splash');
 
+  useEffect(() => {
+    // Initialize IP address from stored device
+    initializeEsp32Ip();
+  }, []);
+
   const handleSplashFinish = () => {
-    setCurrentScreen('main');
+    setCurrentScreen('connection');
   };
 
-  const renderScreen = () => {
-    switch (currentScreen) {
-      case 'splash':
-        return <SplashScreen onFinish={handleSplashFinish} />;
-      case 'main':
-        return <MainScreen />;
-    }
+  const handleConnected = () => {
+    setCurrentScreen('home');
   };
 
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" backgroundColor="#1a1a2e" />
-      {renderScreen()}
+      {currentScreen === 'splash' && (
+        <SplashScreen onFinish={handleSplashFinish} />
+      )}
+      {currentScreen === 'connection' && (
+        <ConnectionScreen onConnected={handleConnected} />
+      )}
+      {currentScreen === 'home' && <HomeScreen />}
     </SafeAreaProvider>
   );
 }

@@ -1,15 +1,41 @@
+import {getSelectedDevice, setSelectedDevice} from './services/DeviceDiscoveryService';
+
 // ============ CONFIGURATION ============
 // ESP32's IP address - can be hotspot (192.168.4.1) or WiFi IP
-let esp32IpAddress: string = '192.168.4.1'; // Default to hotspot IP
+let esp32IpAddress: string | null = null; // Will be loaded from selected device
+
+// ============ INITIALIZE IP ADDRESS ============
+export async function initializeEsp32Ip(): Promise<void> {
+  try {
+    const selectedDevice = await getSelectedDevice();
+    if (selectedDevice) {
+      esp32IpAddress = selectedDevice.ip;
+      console.log('ESP32 IP loaded from storage:', esp32IpAddress);
+    } else {
+      // Fallback to hotspot IP if no device selected
+      esp32IpAddress = '192.168.4.1';
+      console.log('No device selected, using default hotspot IP');
+    }
+  } catch (error) {
+    console.log('Error initializing IP:', error);
+    esp32IpAddress = '192.168.4.1';
+  }
+}
 
 // ============ SET IP ADDRESS ============
-export function setEsp32IpAddress(ip: string): void {
+export async function setEsp32IpAddress(ip: string): Promise<void> {
   esp32IpAddress = ip;
   console.log('ESP32 IP set to:', ip);
+  
+  // Also save as selected device
+  await setSelectedDevice({
+    ip,
+    lastSeen: Date.now(),
+  });
 }
 
 export function getEsp32IpAddress(): string {
-  return esp32IpAddress;
+  return esp32IpAddress || '192.168.4.1';
 }
 
 // ============ BUILD URL ============

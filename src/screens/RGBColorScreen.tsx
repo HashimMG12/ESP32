@@ -231,7 +231,7 @@ const RGBColorScreen: React.FC = () => {
         </Text>
 
         {/* Revert Button */}
-        {/* <TouchableOpacity
+        <TouchableOpacity
           style={styles.revertButton}
           onPress={() => {
             if (colorPickerRef.current) {
@@ -241,7 +241,7 @@ const RGBColorScreen: React.FC = () => {
           }}
           activeOpacity={0.8}>
           <Text style={styles.revertButtonText}>Reset to Default</Text>
-        </TouchableOpacity> */}
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );

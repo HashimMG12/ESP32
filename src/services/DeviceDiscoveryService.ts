@@ -15,43 +15,51 @@ export async function discoverEsp32Devices(): Promise<Esp32Device[]> {
   const discoveredDevices: Esp32Device[] = [];
   
   try {
-    // Get device's local IP (we'll scan common subnets)
-    const commonSubnets = [
-      '192.168.1',   // Most common home router
-      '192.168.0',   // Alternative home router
-      '192.168.4',   // ESP32 hotspot
-      '192.168.43',  // Mobile hotspot
-      '10.0.0',      // Some routers
-    ];
-
+    // TEMPORARY: Only scan for 192.168.4.1 (ESP32 hotspot)
     console.log('Starting ESP32 device discovery...');
+    const targetIp = '192.168.4.1';
+    const device = await checkEsp32Device(targetIp);
+    if (device) {
+      discoveredDevices.push(device);
+    }
+
+    // ============ DYNAMIC SEARCH (COMMENTED OUT) ============
+    // Get device's local IP (we'll scan common subnets)
+    // const commonSubnets = [
+    //   '192.168.1',   // Most common home router
+    //   '192.168.0',   // Alternative home router
+    //   '192.168.4',   // ESP32 hotspot
+    //   '192.168.43',  // Mobile hotspot
+    //   '10.0.0',      // Some routers
+    // ];
 
     // Scan each subnet
-    for (const subnet of commonSubnets) {
-      const promises: Promise<void>[] = [];
-      
-      // Scan IPs 1-254 in parallel (but limit concurrent requests)
-      for (let i = 1; i <= 254; i++) {
-        const ip = `${subnet}.${i}`;
-        
-        // Limit concurrent requests to avoid overwhelming
-        if (promises.length >= 20) {
-          await Promise.race(promises);
-          promises.splice(0, promises.length);
-        }
-        
-        const promise = checkEsp32Device(ip).then(device => {
-          if (device) {
-            discoveredDevices.push(device);
-          }
-        });
-        
-        promises.push(promise);
-      }
-      
-      // Wait for remaining promises
-      await Promise.all(promises);
-    }
+    // for (const subnet of commonSubnets) {
+    //   const promises: Promise<void>[] = [];
+    //   
+    //   // Scan IPs 1-254 in parallel (but limit concurrent requests)
+    //   for (let i = 1; i <= 254; i++) {
+    //     const ip = `${subnet}.${i}`;
+    //     
+    //     // Limit concurrent requests to avoid overwhelming
+    //     if (promises.length >= 20) {
+    //       await Promise.race(promises);
+    //       promises.splice(0, promises.length);
+    //     }
+    //     
+    //     const promise = checkEsp32Device(ip).then(device => {
+    //       if (device) {
+    //         discoveredDevices.push(device);
+    //       }
+    //     });
+    //     
+    //     promises.push(promise);
+    //   }
+    //   
+    //   // Wait for remaining promises
+    //   await Promise.all(promises);
+    // }
+    // ============ END DYNAMIC SEARCH ============
 
     console.log(`Discovery complete. Found ${discoveredDevices.length} ESP32 device(s)`);
     
